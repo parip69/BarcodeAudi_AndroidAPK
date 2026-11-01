@@ -1,4 +1,30 @@
-# LGI-Logo-Austausch – 2026-11-01
+# Korrektur der Icon-Größe – Version 144
+
+Die Rückmeldung zum zu kleinen Installations-/Launcher-Icon wurde umgesetzt.
+Ursache: schwarzer Originalrand plus zusätzliche Verkleinerung auf 46/108
+bei adaptiven und 66 % bei runden/maskierbaren Icons.
+
+- Originaldatei unverändert erhalten. Export schneidet ausschließlich 100 Pixel
+  äußeren schwarzen Leerraum je Seite ab (1536 → 1336 Pixel).
+- Alle bisherigen Pixelabmessungen/Dichten bleiben erhalten.
+- Adaptiver Vordergrund: Motiv 72/108 statt 46/108; runde und maskierbare Icons
+  100 % statt 66 %. Damit füllt das Logo den Launcher-Ausschnitt wieder aus.
+- Export auch für Legacy-, Web-, Apple-Icons und LGI-Karten erneut ausgeführt.
+- Runde Vorschau geprüft: Barcode und Buchstaben bleiben vollständig sichtbar;
+  die Systemmaske beschneidet lediglich die dekorativen äußeren Ecken.
+- Version 144 in Android und Web-App, neue Cache-Kennungen. Die Erhöhung ist
+  durch den ausdrücklich gewünschten Abruf über die Update-Funktion autorisiert.
+- APK und HTML unter `Privat/BarcodeAudiScanner_ver144.apk` beziehungsweise
+  `Privat/BarcodeAudiScanner_ver144.html`; ältere Archive bleiben erhalten.
+- Build und Signaturprüfung siehe Prüfergebnis am Ende. Die vorhandenen
+  Teilen-/Easy-Launcher-Tests bestehen. Kein Gerät angeschlossen: reale
+  Installations-/Launcher-Prüfung bitte nach Update durchführen.
+- Weiterhin keine funktionalen Änderungen, kein neuer Schlüssel, keine Build-Pipeline.
+
+Die folgenden Angaben dokumentieren den vorherigen Austausch in Version 143;
+für die jetzigen Größen sind die oben beschriebenen Werte maßgeblich.
+
+## Vorheriger Austausch – Version 143
 
 ## Änderungen
 
@@ -74,3 +100,17 @@ Keine GitHub Actions oder Cloud-Build-Pipeline angelegt.
    Den vorhandenen Entwicklungs-Keystore niemals ersetzen.
 6. APK auf Gerät installieren und Launcher, Splash, Teilen, Einstellungen und
    Dialoge kontrollieren. Alte lokale Archive nicht überschreiben.
+
+## Prüfergebnis Version 144
+
+- Lokaler Gradle-APK-Build erfolgreich (20 s).
+- `apksigner verify` erfolgreich; derselbe vorgeschriebene SHA-256-Fingerprint.
+- `aapt dump badging`: Paket unverändert, versionCode/versionName 144.
+- Alle PNG-Icons und Web-Assets in der APK byteweise gegen Quellen geprüft.
+- Alle fünf adaptiven Dichteabmessungen und lokale HTML-Dateiverweise geprüft.
+- Beide vorhandenen Node-Tests und `git diff --check` erfolgreich.
+- Lint nicht erneut ausgeführt: der dokumentierte bestehende Theme-NewApi-Fehler
+  ist durch diese reine Bild-/Versionsänderung unverändert.
+- Update-Abruf über die bestehende App-Funktion benötigt den hochgeladenen
+  `docs/index.html`-Stand 144 und `Privat/BarcodeAudiScanner_ver144.apk`.
+  Prüfung der tatsächlichen Installation auf einem Gerät steht aus.

@@ -4,7 +4,8 @@ from PIL import Image, ImageDraw
 import shutil
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(__file__).with_name('lgi-original.png')
-logo = Image.open(SOURCE).convert('RGB')
+# Remove only the original's outer black padding; retain the complete silver frame.
+logo = Image.open(SOURCE).convert('RGB').crop((100, 100, 1436, 1436))
 def render(size, scale=1):
     w,h = size if isinstance(size,tuple) else (size,size)
     out=Image.new('RGB',(w,h),'black')
@@ -13,14 +14,15 @@ def render(size, scale=1):
 def save(path,size,scale=1):
     p=ROOT/path;p.parent.mkdir(parents=True,exist_ok=True);render(size,scale).save(p)
 assets='app/src/main/assets/icons/'
-for name,size,scale in [('icon-192.png',192,1),('icon-512.png',512,1),('apple-touch-icon.png',180,1),('icon-maskable-192.png',192,.66),('icon-maskable-512.png',512,.66),('lgi-barcode-logo.png',1254,1)]:
+for name,size,scale in [('icon-192.png',192,1),('icon-512.png',512,1),('apple-touch-icon.png',180,1),('icon-maskable-192.png',192,1),('icon-maskable-512.png',512,1),('lgi-barcode-logo.png',1254,1)]:
     save(assets+name,size,scale)
 for density,size in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
-    for suffix,scale in [('',1),('_round',.66)]:
+    for suffix,scale in [('',1),('_round',1)]:
         save(f'app/src/main/res/mipmap-{density}/ic_launcher{suffix}.png',size,scale)
-# 108 dp canvas; 46 dp square fits entirely inside the 66 dp safe circle.
+# 108 dp canvas: 72 dp artwork fills the launcher viewport like the previous icon.
+# Android masks the decorative outer corners; barcode and letters stay central.
 for density,factor in [('mdpi',1),('hdpi',1.5),('xhdpi',2),('xxhdpi',3),('xxxhdpi',4)]:
-    save(f'app/src/main/res/drawable-{density}/ic_launcher_foreground.png',round(108*factor),46/108)
+    save(f'app/src/main/res/drawable-{density}/ic_launcher_foreground.png',round(108*factor),72/108)
 p=ROOT/'app/src/main/res/drawable/ic_launcher_foreground.png'
 if p.exists(): p.unlink()
 # Keep card copy and frame; replace the entire old logo area, including its shadow.
@@ -30,7 +32,7 @@ for name in ['lgi-barcode-card.png','share-card.png','share-card-lgi-v2.png','sh
     card.paste(render((box[2]-box[0],box[3]-box[1])),box[:2]);card.save(p,quality=85,optimize=True) if p.suffix == '.jpg' else card.save(p)
 shutil.copyfile(SOURCE,ROOT/'Privat/IconDesign/barcode-gloss-master.png')
 preview=Image.new('RGB',(760,430),'#232327')
-for x,scale in [(55,1),(435,.66)]:
+for x,scale in [(55,1),(435,1)]:
     im=render(270,scale)
     if x==435:
         mask=Image.new('L',(270,270));ImageDraw.Draw(mask).ellipse((0,0,269,269),fill=255)
