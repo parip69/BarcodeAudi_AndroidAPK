@@ -1,9 +1,20 @@
-# Barcode-Icon
+# LGI-Logo – verbindliches Original
 
-Erstellt mit dem eingebauten Imagegen-Werkzeug. Die Projektkärtchen bleiben unverändert.
+`lgi-original.png` stammt unverändert aus `LGI_Logo_Original_Codex.zip` des Nutzers
+(1536 × 1536). SHA-256:
+`aeef359deec37f783c51138cc77b45d545d0c95ea4733ed6fad54a0ea9587c9c`.
+`barcode-gloss-master.png` ist aus Kompatibilitätsgründen eine identische Kopie.
+Kein generatives Nachzeichnen, keine alte Audi-Vorlage.
 
-Prompt: Das vom Nutzer beigefügte Bild als genaue Stilvorlage verwenden. Ein plastischer, abgerundeter, tiefschwarzer Glasbutton wie bei Mathe Kids, mit gewölbter Front, glänzendem Rand und sichtbarer Tiefe. Dezente diagonale Lichtreflexion, genau vier verchromte Audi-Ringe, weißer Barcode und leuchtend roter Scanstrahl. Ohne Schrift, Bühne oder weitere Objekte. Zentrale Komposition für Android-Symbole.
+Export: `python3 -m pip install Pillow`, dann `python3 Privat/IconDesign/export-icons.py`.
+Windows: `py -3 -m pip install Pillow`, dann `Privat/IconDesign/export-icons.ps1`.
+Alternativ unter Linux `bash Privat/IconDesign/export-icons.sh`.
 
-`barcode-gloss-master.png` ist die hochauflösende Vorlage. Ab Version 126 hat das Glasquadrat einen helleren silbernen Rand und sichtbarere Tiefe auf vollständig schwarzem Hintergrund.
-
-`export-icons.ps1` (Windows) und `bash Privat/IconDesign/export-icons.sh` (Cloud mit ImageMagick) skalieren dieselbe Vorlage für Web, Apple und Android. Separate maskierbare Web-Icons haben zusätzlichen Sicherheitsabstand für runde Darstellung. Android erhält einen adaptiven Vordergrund sowie Icons für Android 7. Die PowerShell-Version erzeugt außerdem `icon-vorschau.png`.
+Lanczos-Skalierung erhält Seitenverhältnis, Farben und schwarzen Hintergrund.
+Legacy-Icons: 48/72/96/144/192 px. Adaptive Vordergründe: 108/162/216/324/432 px.
+Der adaptive Inhalt liegt in einem 46-dp-Quadrat innerhalb des sicheren
+66-dp-Kreises; runde und maskierbare Icons verwenden 66 % der Bildfläche.
+`icon-vorschau.png` zeigt das Original und eine runde Maske. Freigabekarten
+behalten vorhandenen Text und Rahmen; die alte Logo-Fläche wird vollständig
+mit dem neuen Original auf schwarzem Hintergrund ersetzt. Fremdprojektbilder
+bleiben erhalten. Anschließend Gradle ausführen, um `docs/` zu synchronisieren.
