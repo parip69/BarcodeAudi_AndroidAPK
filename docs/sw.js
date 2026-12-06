@@ -14,6 +14,8 @@ const PRECACHE_URLS = [
   "./icons/icon-maskable-512.png",
   "./icons/apple-touch-icon.png",
   "./icons/share-card.png",
+  "./icons/share-card-lgi-v2.png",
+  "./icons/easy-launcher-card.webp",
 ];
 
 function isCacheableResponse(response) {

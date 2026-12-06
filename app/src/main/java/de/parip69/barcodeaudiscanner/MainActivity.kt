@@ -32,19 +32,62 @@ import de.parip69.barcodeaudiscanner.databinding.ActivityMainBinding
 import java.io.ByteArrayInputStream
 
 class MainActivity : AppCompatActivity() {
+    companion object {
+        private const val KEY_PENDING_UPDATE_APK = "pending_update_apk"
+    }
+
+    private fun sanitizeFileName(fileName: String, fallback: String = "export.txt"): String {
+        val baseName = fileName.trim().substringAfterLast('/').substringAfterLast('\\')
+        val sanitized = baseName
+            .replace("..", "_")
+            .replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            .trim()
+        return if (sanitized.isEmpty() || sanitized == "." || sanitized == "..") fallback else sanitized
+    }
+
     private fun resolveMimeTypeForFileName(fileName: String, fallbackMimeType: String = "text/plain"): String {
         val extension = fileName.substringAfterLast('.', "").lowercase()
-        if (extension.isEmpty()) return fallbackMimeType
-        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: fallbackMimeType
+        return when (extension) {
+            "" -> fallbackMimeType
+            "webp" -> "image/webp"
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "json" -> "application/json"
+            "html", "htm" -> "text/html"
+            "js" -> "application/javascript"
+            "txt" -> "text/plain"
+            else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: fallbackMimeType
+        }
+    }
+
+    private fun openExternalBrowserUri(uri: Uri, requireHttps: Boolean = false): Boolean {
+        val scheme = uri.scheme?.lowercase()
+        val allowedScheme = if (requireHttps) scheme == "https" else (scheme == "https" || scheme == "http")
+        if (!allowedScheme || uri.host.isNullOrBlank()) return false
+        runOnUiThread {
+            try {
+                startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri).apply {
+                    addCategory(android.content.Intent.CATEGORY_BROWSABLE)
+                })
+            } catch (_: android.content.ActivityNotFoundException) {
+                android.widget.Toast.makeText(
+                    this@MainActivity,
+                    "Kein Browser zum Öffnen des Links verfügbar.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+        return true
     }
 
     private fun saveBytesToDownloads(fileName: String, bytes: ByteArray, mimeType: String): Boolean {
         return try {
             val context = this@MainActivity
             val resolver = context.contentResolver
-            val fileDisplayName = fileName.trim().ifEmpty { "export.txt" }
+            val fileDisplayName = sanitizeFileName(fileName, "export.txt")
             val isQ = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-            val uri = if (isQ) {
+            var savedLabel = fileDisplayName
+            if (isQ) {
                 val values = android.content.ContentValues().apply {
                     put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileDisplayName)
                     put(android.provider.MediaStore.Downloads.MIME_TYPE, mimeType)
@@ -53,23 +96,36 @@ class MainActivity : AppCompatActivity() {
                 val collection = android.provider.MediaStore.Downloads.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
                 val itemUri = resolver.insert(collection, values)
                     ?: throw IllegalStateException("Datei konnte im Download-Ordner nicht angelegt werden.")
-                resolver.openOutputStream(itemUri)?.use { it.write(bytes) }
-                    ?: throw IllegalStateException("Ausgabestream fuer den Download konnte nicht geoeffnet werden.")
-                values.clear()
-                values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
-                resolver.update(itemUri, values, null, null)
-                itemUri
+                try {
+                    resolver.openOutputStream(itemUri)?.use { it.write(bytes) }
+                        ?: throw IllegalStateException("Ausgabestream fuer den Download konnte nicht geoeffnet werden.")
+                    values.clear()
+                    values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                    resolver.update(itemUri, values, null, null)
+                } catch (e: Exception) {
+                    runCatching { resolver.delete(itemUri, null, null) }
+                    throw e
+                }
             } else {
-                val downloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-                if (!downloads.exists()) downloads.mkdirs()
-                val file = java.io.File(downloads, fileDisplayName)
+                val hasLegacyWritePermission = ContextCompat.checkSelfPermission(
+                    context,
+                    android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                val targetDir = if (hasLegacyWritePermission) {
+                    @Suppress("DEPRECATION")
+                    android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                } else {
+                    getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+                }
+                if (!targetDir.exists()) targetDir.mkdirs()
+                val file = java.io.File(targetDir, fileDisplayName)
                 file.writeBytes(bytes)
-                android.net.Uri.fromFile(file)
+                savedLabel = if (hasLegacyWritePermission) fileDisplayName else file.absolutePath
             }
             runOnUiThread {
                 android.widget.Toast.makeText(
                     context,
-                    "Datei gespeichert: ${uri?.path ?: "unbekannt"}",
+                    "Datei gespeichert: $savedLabel",
                     android.widget.Toast.LENGTH_LONG
                 ).show()
             }
@@ -144,18 +200,20 @@ class MainActivity : AppCompatActivity() {
     inner class AndroidInterface {
         @android.webkit.JavascriptInterface
         fun openExternalLink(url: String): Boolean {
-            val uri = Uri.parse(url)
-            if (uri.scheme != "https" || uri.host.isNullOrBlank()) return false
+            return openExternalBrowserUri(Uri.parse(url), requireHttps = true)
+        }
+
+        @android.webkit.JavascriptInterface
+        fun setSwipeRefreshEnabled(enabled: Boolean) {
+            swipeRefreshBlockedByOverlay = !enabled
             runOnUiThread {
-                try {
-                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri).apply {
-                        addCategory(android.content.Intent.CATEGORY_BROWSABLE)
-                    })
-                } catch (_: android.content.ActivityNotFoundException) {
-                    android.widget.Toast.makeText(this@MainActivity, "Kein Browser zum Öffnen des Links verfügbar.", android.widget.Toast.LENGTH_LONG).show()
+                if (::binding.isInitialized) {
+                    if (!enabled) {
+                        binding.swipeRefresh.isRefreshing = false
+                    }
+                    binding.swipeRefresh.isEnabled = enabled
                 }
             }
-            return true
         }
 
         @android.webkit.JavascriptInterface
@@ -277,8 +335,11 @@ class MainActivity : AppCompatActivity() {
         @android.webkit.JavascriptInterface
         fun shareTextFile(fileName: String, content: String) {
             try {
-                val downloads = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: filesDir
-                val file = java.io.File(downloads, fileName)
+                val safeFileName = sanitizeFileName(fileName, "export.txt")
+                val downloads = (getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: filesDir).apply {
+                    mkdirs()
+                }
+                val file = java.io.File(downloads, safeFileName)
                 file.writeText(content, Charsets.UTF_8)
                 val uri = androidx.core.content.FileProvider.getUriForFile(
                     this@MainActivity,
@@ -286,11 +347,21 @@ class MainActivity : AppCompatActivity() {
                     file
                 )
                 val intent = android.content.Intent(android.content.Intent.ACTION_SEND)
-                intent.type = resolveMimeTypeForFileName(fileName)
+                intent.type = resolveMimeTypeForFileName(safeFileName)
                 intent.putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                intent.putExtra(android.content.Intent.EXTRA_SUBJECT, fileName)
+                intent.putExtra(android.content.Intent.EXTRA_SUBJECT, safeFileName)
                 intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                startActivity(android.content.Intent.createChooser(intent, "Teilen/Senden als Datei"))
+                runOnUiThread {
+                    try {
+                        startActivity(android.content.Intent.createChooser(intent, "Teilen/Senden als Datei"))
+                    } catch (e: Exception) {
+                        android.widget.Toast.makeText(
+                            this@MainActivity,
+                            "Fehler beim Teilen: ${e.message}",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
             } catch (e: Exception) {
                 runOnUiThread {
                     android.widget.Toast.makeText(
@@ -403,6 +474,8 @@ class MainActivity : AppCompatActivity() {
     private val initialOrientationReleaseRunnable = Runnable { releaseInitialPortraitLockIfNeeded() }
     private var hasReleasedInitialPortraitLock = false
     private var currentThemeMode = "light"
+    @Volatile
+    private var swipeRefreshBlockedByOverlay = false
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -514,8 +587,33 @@ class MainActivity : AppCompatActivity() {
         loadSharedAppIntent(intent)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingUpdateApk?.absolutePath?.let { outState.putString(KEY_PENDING_UPDATE_APK, it) }
+    }
+
+    private fun cleanupStaleUpdateApks() {
+        val activePath = pendingUpdateApk?.absolutePath
+        Thread {
+            runCatching {
+                cacheDir.listFiles { file ->
+                    file.isFile &&
+                        file.name.startsWith("barcode-update-") &&
+                        file.name.endsWith(".apk") &&
+                        file.absolutePath != activePath
+                }?.forEach { file ->
+                    file.delete()
+                }
+            }
+        }.start()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingUpdateApk = savedInstanceState?.getString(KEY_PENDING_UPDATE_APK)
+            ?.let { java.io.File(it) }
+            ?.takeIf { it.isFile }
+        cleanupStaleUpdateApks()
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         supportActionBar?.hide()
@@ -523,7 +621,9 @@ class MainActivity : AppCompatActivity() {
         applyAppChromeForTheme("light")
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         binding.root.postDelayed(initialOrientationReleaseRunnable, 400)
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, _ ->
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
+            val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            view.setPadding(0, 0, 0, imeBottom)
             scheduleImmersiveFullscreen()
             WindowInsetsCompat.CONSUMED
         }
@@ -532,6 +632,9 @@ class MainActivity : AppCompatActivity() {
         configureWebView(binding.webView)
         loadSharedAppIntent(intent)
 
+        binding.swipeRefresh.setOnChildScrollUpCallback { _, _ ->
+            swipeRefreshBlockedByOverlay || binding.webView.scrollY > 0
+        }
         binding.swipeRefresh.setOnRefreshListener {
             binding.webView.reload()
         }
@@ -613,6 +716,10 @@ class MainActivity : AppCompatActivity() {
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val uri = request?.url ?: return false
+                if (uri.scheme.equals("https", ignoreCase = true) || uri.scheme.equals("http", ignoreCase = true)) {
+                    return openExternalBrowserUri(uri)
+                }
                 return false
             }
 
@@ -630,12 +737,17 @@ class MainActivity : AppCompatActivity() {
 
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val url = request?.url?.toString() ?: return super.shouldInterceptRequest(view, request)
+                if (!url.startsWith("file:///android_asset/")) {
+                    return super.shouldInterceptRequest(view, request)
+                }
+                val cleanUrl = url.substringBefore('?').substringBefore('#')
                 return when {
-                    url.endsWith("manifest.webmanifest") -> assetResponse("manifest.webmanifest", "application/manifest+json")
-                    url.endsWith("sw.js") -> assetResponse("sw.js", "application/javascript")
-                    url.contains("/icons/") -> {
-                        val name = url.substringAfterLast('/')
-                        assetResponse("icons/$name", "image/png")
+                    cleanUrl.endsWith("/manifest.webmanifest") -> assetResponse("manifest.webmanifest", "application/manifest+json")
+                    cleanUrl.endsWith("/sw.js") -> assetResponse("sw.js", "application/javascript")
+                    cleanUrl.contains("/icons/") -> {
+                        val name = cleanUrl.substringAfterLast('/')
+                        if (name.isBlank()) null
+                        else assetResponse("icons/$name", resolveMimeTypeForFileName(name, "image/png"))
                     }
                     else -> super.shouldInterceptRequest(view, request)
                 }
@@ -645,7 +757,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun assetResponse(assetPath: String, mimeType: String): WebResourceResponse? {
         return try {
-            val bytes = assets.open(assetPath).readBytes()
+            val bytes = assets.open(assetPath).use { it.readBytes() }
             WebResourceResponse(mimeType, "utf-8", ByteArrayInputStream(bytes))
         } catch (_: Exception) {
             null
@@ -669,8 +781,18 @@ class MainActivity : AppCompatActivity() {
         return if (mimeTypes.isEmpty()) arrayOf("*/*") else mimeTypes.toTypedArray()
     }
 
+    override fun onPause() {
+        if (::binding.isInitialized) {
+            binding.webView.onPause()
+        }
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        if (::binding.isInitialized) {
+            binding.webView.onResume()
+        }
         scheduleImmersiveFullscreen()
     }
 
@@ -690,8 +812,9 @@ class MainActivity : AppCompatActivity() {
         if (::binding.isInitialized) {
             binding.root.removeCallbacks(immersiveModeRunnable)
             binding.root.removeCallbacks(initialOrientationReleaseRunnable)
+            (binding.webView.parent as? android.view.ViewGroup)?.removeView(binding.webView)
+            binding.webView.destroy()
         }
-        binding.webView.destroy()
         super.onDestroy()
     }
 }

@@ -67,7 +67,7 @@
       document.getElementById("apkHelp").hidden = false;
       const apk = document.getElementById("apkDownload");
       apk.hidden = false;
-      apk.href = "https://github.com/parip69/BarcodeAudi_AndroidAPK/raw/refs/heads/main/Privat/BarcodeAudiScanner_ver124.apk";
+      apk.href = new URL("./download.html", window.location.href).href;
       fetch(new URL("./?_barcodeUpdateCheck=share", window.location.href), {cache: "no-store"})
         .then(r => { if (!r.ok) throw new Error("Version nicht erreichbar"); return r.text(); })
         .then(html => {
