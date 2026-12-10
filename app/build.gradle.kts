@@ -23,8 +23,8 @@ android {
         applicationId = "de.parip69.barcodeaudiscanner"
         minSdk = 24
         targetSdk = 35
-        versionCode = 145
-        versionName = "145"
+        versionCode = 146
+        versionName = "146"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
